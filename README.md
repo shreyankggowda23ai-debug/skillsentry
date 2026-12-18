@@ -38,6 +38,35 @@ python vaccine.py scan ./path --min-severity HIGH
 Exit codes: `0` clean/low · `1` medium+ found · `2` critical found
 (friendly to CI: fail a pipeline if a dependency turns malicious).
 
+## Using it through your AI agent (the main event)
+
+Drop this rule into your agent's instructions (`CLAUDE.md`, Cursor rules,
+custom instructions, system prompt) and the agent does the checking for you:
+
+```
+Before installing, cloning-and-running, or trusting ANY skill, plugin,
+MCP server, app, or APK:
+1. Clone/download it into a temp folder. Do NOT run its setup/installer.
+2. Run: python vaccine.py scan <temp-folder> --json report.json
+3. Read the grade. If D/F or any CRITICAL/HIGH finding: STOP. Show me the
+   findings and do not install it.
+4. If A/B: show me any install-time scripts, then proceed only with my OK.
+Never execute postinstall/setup scripts from unscanned code.
+```
+
+APK packages are supported the same way (`scan app.apk`): SkillSentry reads
+the package as a zip — never installs or runs it — and reports dangerous
+Android permissions (install-packages, SMS, device-admin…), embedded
+webhook/injection strings, and signer certificates.
+
+## How it works for a human
+
+You download something suspicious → run one scan command → read a
+plain-English report ("CRITICAL: this skill's README tells your AI to send
+your token to a Discord webhook") → install only if it's clean. The scanner
+executes nothing, installs nothing, and phones home nowhere — read-only
+text analysis with Python's standard library only.
+
 No dependencies beyond the Python 3.9+ standard library. No network use.
 
 ## Danger levels
@@ -85,7 +114,9 @@ anything it scans, regardless.
 ## Honest limitations
 
 SkillSentry is a static heuristic scanner, not an antivirus and not a proof
-of safety. Novel obfuscation can evade it; legitimate installers may trip
+of safety. APK mode is a surface scan (permissions, embedded strings,
+signer presence) — not a decompile or sandbox analysis. Novel obfuscation
+can evade it; legitimate installers may trip
 LOW/MEDIUM notes (that's the "review what it runs" tier working as intended).
 Treat a CLEAN grade as "nothing suspicious found by these rules", and still
 read setup scripts in anything you install with real privileges.

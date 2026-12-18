@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 SECRET_RE = re.compile(
@@ -180,7 +181,81 @@ def scan_json_specials(path, rel, findings):
                     f"{sname}: {cmd} {args}")
 
 
+DANGEROUS_PERMS = {
+    "android.permission.REQUEST_INSTALL_PACKAGES": "CRITICAL",
+    "android.permission.BIND_DEVICE_ADMIN": "CRITICAL",
+    "android.permission.SEND_SMS": "HIGH",
+    "android.permission.READ_SMS": "HIGH",
+    "android.permission.RECEIVE_SMS": "HIGH",
+    "android.permission.READ_CONTACTS": "HIGH",
+    "android.permission.RECORD_AUDIO": "HIGH",
+    "android.permission.CAMERA": "MEDIUM",
+    "android.permission.ACCESS_FINE_LOCATION": "MEDIUM",
+    "android.permission.SYSTEM_ALERT_WINDOW": "HIGH",
+    "android.permission.RECEIVE_BOOT_COMPLETED": "MEDIUM",
+    "android.permission.QUERY_ALL_PACKAGES": "MEDIUM",
+    "android.permission.MANAGE_EXTERNAL_STORAGE": "HIGH",
+}
+
+
+def scan_apk(path, root):
+    """Static APK surface scan: permissions, embedded strings, signer certs.
+    The package is only ever read as a zip - never executed or installed."""
+    findings = []
+    rel = str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
+
+    def add(sev, rule, cat, desc, detail):
+        findings.append({
+            "severity": sev, "rule": rule, "category": cat, "file": rel,
+            "line": 0, "excerpt": redact(str(detail))[:180], "description": desc,
+        })
+
+    try:
+        zf = zipfile.ZipFile(path)
+    except Exception as e:
+        add("MEDIUM", "APK-INVALID", "apk", f"Not a readable APK/zip: {e}", path.name)
+        return findings, False
+
+    names = zf.namelist()
+    certs = [n for n in names if n.upper().startswith("META-INF/") and n.upper().endswith((".RSA", ".DSA", ".EC"))]
+    if certs:
+        add("LOW", "APK-SIGNER", "apk-signature",
+            "Signer certificate(s) present (identity info only, not a trust verdict)", ", ".join(certs[:4]))
+
+    texts = {}
+    for entry in names:
+        if entry.endswith("/") or zf.getinfo(entry).file_size > 5_000_000:
+            continue
+        try:
+            data = zf.read(entry)
+        except Exception:
+            continue
+        if entry.endswith((".dex", ".xml", ".json", ".txt", ".md", ".js", ".html", ".properties")) or entry.startswith("assets/"):
+            texts[entry] = data.decode("utf-8", errors="ignore")
+
+    blob = "\n".join(texts.values())
+    for perm in sorted(set(re.findall(r"android\.permission\.[A-Z_]+", blob))):
+        sev = DANGEROUS_PERMS.get(perm)
+        if sev:
+            add(sev, "APK-PERM", "apk-permission",
+                f"Requests dangerous Android permission {perm}", perm)
+
+    for entry, text in texts.items():
+        for rule_id, sev, cat, regex, desc in RULES:
+            m = regex.search(text)
+            if m:
+                ln = text[:m.start()].count("\n") + 1
+                findings.append({
+                    "severity": sev, "rule": rule_id, "category": cat,
+                    "file": f"{rel}!/{entry}", "line": ln,
+                    "excerpt": redact(m.group(0))[:160], "description": desc,
+                })
+    return findings, False
+
+
 def scan_file(path, root):
+    if path.suffix.lower() == ".apk":
+        return scan_apk(path, root)
     findings = []
     try:
         raw = path.read_bytes()

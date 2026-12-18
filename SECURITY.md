@@ -15,7 +15,7 @@ standard it recommends:
 - **Hostile-input hygiene.** Files over 1 MB and binary files are skipped;
   per-line regex work is capped so a crafted minified file can't stall the
   scanner (ReDoS); archives are never extracted.
-- **Self-scan:** `python vaccine.py scan . --exclude tests --exclude README.md`
+- **Self-scan:** `python vaccine.py scan . --exclude tests --exclude tools --exclude README.md --exclude SECURITY.md`
   scans this repo's code and is expected to be CLEAN. The `tests/fixtures/`
   samples and README examples intentionally contain inert attack-pattern
   text (fake `evil.example` URLs, no real payloads or secrets) — the scanner
