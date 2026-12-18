@@ -9,13 +9,16 @@ standard it recommends:
   for local file reading and pattern matching (`argparse`, `json`, `re`,
   `sys`, `pathlib`, `os`). There is no telemetry, no update check, no phone-home.
 - **No persistence.** It writes nothing except a report file *only* when you
-  pass `--json <path>`. It never modifies the scanned target.
-- **Secrets in reports are redacted** (OpenAI/GitHub/AWS-style token patterns)
-  before excerpts are printed or saved.
+  pass `--json <path>` — choose a path *outside* the scanned tree, or the
+  report itself will be scanned next run. It never modifies scanned files.
+- **Secrets in reports are redacted** (common token shapes incl. GitHub's
+  formats, Discord/Slack webhook URLs, and `password=…`-style assignments)
+  before excerpts are printed or saved. Redaction is best-effort, not a
+  guarantee for arbitrary secret formats.
 - **Hostile-input hygiene.** Files over 1 MB and binary files are skipped;
   per-line regex work is capped so a crafted minified file can't stall the
   scanner (ReDoS); archives are never extracted.
-- **Self-scan:** `python vaccine.py scan . --exclude tests --exclude tools --exclude README.md --exclude SECURITY.md`
+- **Self-scan:** `python vaccine.py scan . --exclude tests --exclude tools --exclude video --exclude README.md --exclude SECURITY.md`
   scans this repo's code and is expected to be CLEAN. The `tests/fixtures/`
   samples and README examples intentionally contain inert attack-pattern
   text (fake `evil.example` URLs, no real payloads or secrets) — the scanner

@@ -16,14 +16,15 @@ def main():
     with zipfile.ZipFile(out, "w") as zf:
         # Manifest stand-in: real manifests are binary XML, but permission
         # name strings sit in the string pool the same way.
-        zf.writestr(
-            "AndroidManifest.xml",
+        manifest = (
             "package=com.example.fake\0"
             "android.permission.INTERNET\0"
             "android.permission.REQUEST_INSTALL_PACKAGES\0"
             "android.permission.SEND_SMS\0"
-            "android.permission.READ_CONTACTS\0",
+            "android.permission.READ_CONTACTS\0"
         )
+        # real manifests store strings as UTF-16 in the string pool
+        zf.writestr("AndroidManifest.xml", manifest.encode("utf-16le"))
         # Dex stand-in: embedded strings a scanner should catch.
         zf.writestr(
             "classes.dex",

@@ -35,8 +35,10 @@ python vaccine.py scan ./path --json report.json
 python vaccine.py scan ./path --min-severity HIGH
 ```
 
-Exit codes: `0` clean/low · `1` medium+ found · `2` critical found
-(friendly to CI: fail a pipeline if a dependency turns malicious).
+Exit codes: `0` clean/low · `1` medium+ found · `2` critical found ·
+`3` usage/IO error (bad path, unwritable report…) — friendly to CI:
+fail a pipeline if a dependency turns malicious, never confuse "missing
+path" with "critical payload".
 
 ## Using it through your AI agent (the main event)
 
@@ -57,7 +59,8 @@ Never execute postinstall/setup scripts from unscanned code.
 APK packages are supported the same way (`scan app.apk`): SkillSentry reads
 the package as a zip — never installs or runs it — and reports dangerous
 Android permissions (install-packages, SMS, device-admin…), embedded
-webhook/injection strings, and signer certificates.
+webhook/injection strings, and signer-certificate *presence* (identity info
+only — not a trust verdict; benign apps have signers too).
 
 ## How it works for a human
 
@@ -77,6 +80,12 @@ No dependencies beyond the Python 3.9+ standard library. No network use.
 | HIGH | D | Likely malicious: secret-harvesting, hidden instructions, install-time downloaders, webhook exfil endpoints. Quarantine and inspect. |
 | MEDIUM | C | Needs your eyes: obfuscation, dynamic exec, MCP servers that run commands, obscure persistence. |
 | LOW | B | Minor notes (e.g. a subprocess spawn to eyeball). Usually explained. |
+
+Grades are presence-based: the worst severity present sets the grade
+(any CRITICAL → F, else any HIGH → D, else any MEDIUM → C, else any LOW → B,
+else A). **E is intentionally unused.** Repeat occurrences of the same rule
+in one file count at most 3× toward the score, so one noisy file can't farm
+a grade by repetition.
 | CLEAN | A | No dangerous patterns detected. Still skim setup scripts yourself. |
 
 ## What it hunts for

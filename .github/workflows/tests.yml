@@ -1,0 +1,9 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  scan-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run scanner regression tests
+        run: python3 tests/run_tests.py
