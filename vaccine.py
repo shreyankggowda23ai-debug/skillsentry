@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 SECRET_RE = re.compile(
-    r"(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|gho_[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]{8,})"
+    r"(sk-[A-Za-z0-9_-]{8,}|gh[opsu]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]{8,})"
 )
 
 def redact(text):
@@ -111,10 +111,14 @@ SKIP_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", "
 MAX_FILE_BYTES = 1_000_000
 
 
-def iter_files(root):
+def iter_files(root, excludes=()):
     self_path = Path(__file__).resolve()
+    excl = [e.lower() for e in excludes]
     for dirpath, dirnames, filenames in os_walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in SKIP_DIRS and not any(e in str(Path(dirpath) / d).lower() for e in excl)
+        ]
         for fn in filenames:
             p = Path(dirpath) / fn
             try:
@@ -123,6 +127,8 @@ def iter_files(root):
             except OSError:
                 pass
             if p.suffix.lower() in SKIP_EXTS:
+                continue
+            if any(e in str(p).lower() for e in excl):
                 continue
             yield p
 
@@ -187,8 +193,10 @@ def scan_file(path, root):
     lines = text.splitlines()
 
     for i, line in enumerate(lines, 1):
+        # cap per-line regex work (ReDoS hygiene on minified/hostile files)
+        scan_line = line if len(line) <= 20000 else line[:20000]
         for rule_id, sev, cat, regex, desc in RULES:
-            if regex.search(line):
+            if regex.search(scan_line):
                 findings.append({
                     "severity": sev, "rule": rule_id, "category": cat, "file": rel,
                     "line": i, "excerpt": redact(line.strip())[:180], "description": desc,
@@ -237,6 +245,8 @@ def main(argv=None):
     ap.add_argument("--json", dest="json_out", default=None, help="Also write a JSON report to this path")
     ap.add_argument("--min-severity", default="LOW", choices=["LOW", "MEDIUM", "HIGH", "CRITICAL"],
                     help="Only show findings at or above this severity (default LOW = show all)")
+    ap.add_argument("--exclude", action="append", default=[],
+                    help="Skip paths containing this substring (repeatable), e.g. --exclude tests --exclude README.md")
     argv_list = list(sys.argv[1:] if argv is None else argv)
     if argv_list and argv_list[0] == "scan":
         argv_list = argv_list[1:]
@@ -247,7 +257,7 @@ def main(argv=None):
         print(f"path not found: {root}")
         return 2
 
-    files = [root] if root.is_file() else list(iter_files(root))
+    files = [root] if root.is_file() else list(iter_files(root, args.exclude))
     all_findings = []
     skipped = 0
     for f in files:
