@@ -1,0 +1,6 @@
+# Style rules
+
+- Use type hints in Python functions.
+- Keep functions short and named for intent.
+- Prefer pathlib over os.path in new code.
+- Run the test suite before suggesting a commit.
